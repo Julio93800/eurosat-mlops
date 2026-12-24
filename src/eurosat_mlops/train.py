@@ -5,10 +5,18 @@ Train loop module
 import torch
 import torchvision
 
-from .utils import save_checkpoint
+from .utils import save_checkpoint, build_transforms
 from tqdm.auto import tqdm
 from typing import Dict, List, Tuple
 from datetime import datetime
+
+import argparse
+from pathlib import Path
+import torchvision.transforms as T
+from torchvision.transforms import v2
+from eurosat_mlops.model import get_model
+from eurosat_mlops.utils import read_config
+from eurosat_mlops.data import EuroSATDataset, list_samples, make_split, get_dataloader
 
 def train_step(model: torchvision.models,
                dataloader: torch.utils.data.DataLoader,
@@ -144,7 +152,7 @@ def train(model: torchvision.models,
         "val_acc": []
     }
 
-    run_name = output_dir + f"{model.__class__.__name__}_{str(datetime.now())}"
+    run_name = output_dir + "/" + f"{model.__class__.__name__}_{datetime.now():%Y%m%d-%H%M%S}"
 
     for epoch in tqdm(range(epochs)):
         train_loss, train_acc = train_step(model,
@@ -178,3 +186,51 @@ def train(model: torchvision.models,
     return results
 
 
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('-conf', '--ruta_config', type=str, help='Ruta al archiivo de configuracion')
+
+    args = parser.parse_args()
+
+    config = read_config(args.ruta_config)
+
+    train_transforms = build_transforms(config["transforms"]["train"])
+    test_transforms = build_transforms(config["transforms"]["test"])
+
+    root = config["data"]["root"]
+    BATCH_SIZE = config["train"]["batch"]
+    NUM_WORKERS = config["train"]["num_workers"]
+    OUTPUT_PATH = config["train"]["output_path"]
+    LR = config["train"]["lr"]
+    EPOCHS = config["train"]["epochs"]
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+
+    samples = list_samples(root)
+
+    train_df, val_df, test_df = make_split(samples)
+
+    train_dataset = EuroSATDataset(root, train_df, transform=train_transforms)
+    val_dataset = EuroSATDataset(root, val_df, transform=test_transforms)
+    test_dataset = EuroSATDataset(root, test_df, transform=test_transforms)
+
+    NUM_CLASSES = train_dataset.num_classes
+
+    model = get_model(NUM_CLASSES)
+
+    train_dataloader = get_dataloader(train_dataset, batch_size=BATCH_SIZE, shuffle=True, num_workers=NUM_WORKERS,
+                                      pin_mem=True)
+    val_dataloader = get_dataloader(val_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS,
+                                    pin_mem=True)
+
+    loss_fn = torch.nn.CrossEntropyLoss()
+    optimizer = torch.optim.Adam(model.parameters(),
+                                 lr=LR)
+
+    model.to(device)
+
+    results = train(model, train_dataloader, val_dataloader, optimizer, loss_fn, epochs=EPOCHS, device=device,
+                    output_dir=OUTPUT_PATH)
+
+if __name__ == "__main__":
+
+    main()

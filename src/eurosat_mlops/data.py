@@ -55,6 +55,7 @@ class EuroSATDataset(Dataset):
         self.data = data
         self.labels = sorted(data["label"].unique())
         self.class_to_idx = {label: index for index, label in enumerate(self.labels)}
+        self.num_classes = len(self.class_to_idx)
         self.transform = transform
 
         if(self.transform is None):
@@ -62,8 +63,6 @@ class EuroSATDataset(Dataset):
                                 transforms.PILToTensor()
                                 ])
 
-    def __numclasses__(self) -> int:
-        return len(self.class_to_idx)
 
     def __len__(self) -> int:
         return len(self.data)

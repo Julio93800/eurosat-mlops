@@ -1,7 +1,22 @@
 
 import yaml
 import torch
+import importlib
 from pathlib import Path
+from torchvision.transforms import v2
+
+def build_transforms(transform_list):
+    transforms = []
+    for item in transform_list:
+        # Importa el módulo dinámicamente (v1 o v2)
+        module = importlib.import_module(item["module"])
+        # Obtiene la clase de la transformación
+        transform_cls = getattr(module, item["name"])
+        # Instancia la clase pasando los parámetros del YAML
+        params = item.get("params", {})
+        transforms.append(transform_cls(**params))
+
+    return v2.Compose(transforms)
 
 def save_checkpoint(model, target_path: str, model_name: str, is_best: bool, epoch: int):
 
