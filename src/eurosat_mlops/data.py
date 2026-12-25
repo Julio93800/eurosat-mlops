@@ -42,7 +42,7 @@ def make_split(samples, seed: int = 42):
 
     train_split = samples_df.groupby("label").sample(frac=0.7, random_state=seed)
     rest = samples_df.drop(train_split.index)
-    val_split = rest.groupby("label").sample(frac=0.5, random_state=42)
+    val_split = rest.groupby("label").sample(frac=0.5, random_state=seed)
     test_split = rest.drop(val_split.index)
 
     return train_split, val_split, test_split

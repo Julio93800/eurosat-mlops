@@ -79,7 +79,7 @@ pixi run python -c "from torchvision.datasets import EuroSAT; EuroSAT('data', do
 
 # 3. Create your config and set data.root and train.output_path
 cp configs/train/train.yaml.example configs/train/train.yaml
-#   data.root:          <repo>/data/eurosat/2750
+#   data.root:          <repo>/data/eurosat/42750
 #   train.output_path:  where checkpoints will be saved
 
 # 4. Train

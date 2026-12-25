@@ -117,12 +117,11 @@ def val_step(model: torchvision.models,
 def train(model: torchvision.models,
           train_dataloader: torch.utils.data.DataLoader,
           val_dataloader: torch.utils.data.DataLoader,
-          test_dataloader: torch.utils.data.DataLoader,
           optimizer: torch.optim.Optimizer,
           loss_fn: torch.nn.Module,
           epochs: int,
           device: torch.device,
-          output_dir:str) -> Dict[str, float]:
+          run_name:str) -> Dict[str, float]:
 
     """
     Train and test a Pytorch model.
@@ -151,8 +150,6 @@ def train(model: torchvision.models,
     }
     test_loss, test_acc = 0.0, 0.0
 
-    run_name = output_dir + "/" + f"{model.__class__.__name__}_{datetime.now():%Y%m%d-%H%M%S}"
-
     for epoch in tqdm(range(epochs)):
         train_loss, train_acc = train_step(model,
                                            train_dataloader,
@@ -164,7 +161,7 @@ def train(model: torchvision.models,
                                      val_dataloader,
                                      loss_fn,
                                      device)
-        save_checkpoint(model,run_name , model_name=model.__class__.__name__,is_best=False, epoch=epoch)
+
         if val_acc > best_val_acc:
             best_val_acc = val_acc
             save_checkpoint(model,run_name ,model_name=model.__class__.__name__,is_best=True, epoch=epoch)
@@ -181,15 +178,7 @@ def train(model: torchvision.models,
         results["train_acc"].append(train_acc)
         results["val_loss"].append(val_loss)
         results["val_acc"].append(val_acc)
-
-    best_model_path = run_name +"/"+model.__class__.__name__+"_best.pt"
-    model.load_state_dict(torch.load(best_model_path))
-    model.to(device)
-    test_loss, test_acc = val_step(model,
-                                   test_dataloader,
-                                   loss_fn,
-                                   device)
-    print(f"Test Loss: {test_loss} | Test Acc: {test_acc}")
+    save_checkpoint(model, run_name, model_name=model.__class__.__name__ + "_last.pt", is_best=False, epoch=epoch)
     return results
 
 
@@ -212,6 +201,7 @@ def main():
     SEED = config["data"]["seed"]
     EPOCHS = config["train"]["epochs"]
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(SEED)
 
     samples = list_samples(root)
 
@@ -225,6 +215,8 @@ def main():
 
     model = get_model(NUM_CLASSES)
 
+    run_name = OUTPUT_PATH + "/" + f"{model.__class__.__name__}_{datetime.now():%Y%m%d-%H%M%S}"
+
     train_dataloader = get_dataloader(train_dataset, batch_size=BATCH_SIZE, shuffle=True, num_workers=NUM_WORKERS,
                                       pin_mem=True)
     val_dataloader = get_dataloader(val_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS,
@@ -237,8 +229,16 @@ def main():
 
     model.to(device)
 
-    results = train(model, train_dataloader, val_dataloader, test_dataloader, optimizer, loss_fn, epochs=EPOCHS, device=device,
-                    output_dir=OUTPUT_PATH)
+    results = train(model, train_dataloader, val_dataloader, optimizer, loss_fn, epochs=EPOCHS, device=device,
+                    run_name=run_name)
+    best_model_path = run_name + "/" + model.__class__.__name__ + "_best.pt"
+    model.load_state_dict(torch.load(best_model_path))
+    model.to(device)
+    test_loss, test_acc = val_step(model,
+                                   test_dataloader,
+                                   loss_fn,
+                                   device)
+    print(f"Test Loss: {test_loss} | Test Acc: {test_acc}")
 
 if __name__ == "__main__":
 
