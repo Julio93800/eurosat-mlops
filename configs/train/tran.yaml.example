@@ -9,6 +9,7 @@ train:
 
 data:
   root:
+  seed: 42
 
 transforms:
   train:

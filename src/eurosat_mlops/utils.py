@@ -26,9 +26,9 @@ def save_checkpoint(model, target_path: str, model_name: str, is_best: bool, epo
 
     # Create model save path
     if is_best:
-        model_name += "_best"
+        model_name += "_best.pt"
     else:
-        model_name += f"_{epoch}"
+        model_name += f"_{epoch}.pt"
 
     model_save_path = target_path / f"{model_name}"
 

@@ -7,13 +7,10 @@ import torchvision
 
 from .utils import save_checkpoint, build_transforms
 from tqdm.auto import tqdm
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 from datetime import datetime
 
 import argparse
-from pathlib import Path
-import torchvision.transforms as T
-from torchvision.transforms import v2
 from eurosat_mlops.model import get_model
 from eurosat_mlops.utils import read_config
 from eurosat_mlops.data import EuroSATDataset, list_samples, make_split, get_dataloader
@@ -120,6 +117,7 @@ def val_step(model: torchvision.models,
 def train(model: torchvision.models,
           train_dataloader: torch.utils.data.DataLoader,
           val_dataloader: torch.utils.data.DataLoader,
+          test_dataloader: torch.utils.data.DataLoader,
           optimizer: torch.optim.Optimizer,
           loss_fn: torch.nn.Module,
           epochs: int,
@@ -151,6 +149,7 @@ def train(model: torchvision.models,
         "val_loss": [],
         "val_acc": []
     }
+    test_loss, test_acc = 0.0, 0.0
 
     run_name = output_dir + "/" + f"{model.__class__.__name__}_{datetime.now():%Y%m%d-%H%M%S}"
 
@@ -183,6 +182,14 @@ def train(model: torchvision.models,
         results["val_loss"].append(val_loss)
         results["val_acc"].append(val_acc)
 
+    best_model_path = run_name +"/"+model.__class__.__name__+"_best.pt"
+    model.load_state_dict(torch.load(best_model_path))
+    model.to(device)
+    test_loss, test_acc = val_step(model,
+                                   test_dataloader,
+                                   loss_fn,
+                                   device)
+    print(f"Test Loss: {test_loss} | Test Acc: {test_acc}")
     return results
 
 
@@ -202,12 +209,13 @@ def main():
     NUM_WORKERS = config["train"]["num_workers"]
     OUTPUT_PATH = config["train"]["output_path"]
     LR = config["train"]["lr"]
+    SEED = config["data"]["seed"]
     EPOCHS = config["train"]["epochs"]
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     samples = list_samples(root)
 
-    train_df, val_df, test_df = make_split(samples)
+    train_df, val_df, test_df = make_split(samples, SEED)
 
     train_dataset = EuroSATDataset(root, train_df, transform=train_transforms)
     val_dataset = EuroSATDataset(root, val_df, transform=test_transforms)
@@ -221,6 +229,7 @@ def main():
                                       pin_mem=True)
     val_dataloader = get_dataloader(val_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS,
                                     pin_mem=True)
+    test_dataloader= get_dataloader(test_dataset, batch_size=BATCH_SIZE, shuffle=False, num_workers=NUM_WORKERS,)
 
     loss_fn = torch.nn.CrossEntropyLoss()
     optimizer = torch.optim.Adam(model.parameters(),
@@ -228,7 +237,7 @@ def main():
 
     model.to(device)
 
-    results = train(model, train_dataloader, val_dataloader, optimizer, loss_fn, epochs=EPOCHS, device=device,
+    results = train(model, train_dataloader, val_dataloader, test_dataloader, optimizer, loss_fn, epochs=EPOCHS, device=device,
                     output_dir=OUTPUT_PATH)
 
 if __name__ == "__main__":

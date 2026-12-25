@@ -14,3 +14,4 @@ def get_model(num_classes:int) -> torch.nn.Module:
     model.fc = torch.nn.Linear(model.fc.in_features, num_classes)
 
     return model
+
